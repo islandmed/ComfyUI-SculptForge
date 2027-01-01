@@ -116,7 +116,7 @@ The `LoadImage` nodes are titled `sf_image`, so SculptForge's ComfyUI generator 
 
 ## Development
 
-The tests need numpy, torch and Pillow (use ComfyUI's Python environment) plus pytest:
+The tests need numpy, torch and Pillow (use ComfyUI's Python environment) plus pytest, and on Windows distlib:
 
 ```sh
 python -m pytest                       # unit tests with a fake sculptforge-cli, plus real-CLI tests if it is installed

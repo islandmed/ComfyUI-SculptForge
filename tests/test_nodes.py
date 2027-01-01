@@ -3,6 +3,7 @@
 import os
 import shutil
 import struct
+import sys
 
 import numpy as np
 import pytest
@@ -64,7 +65,8 @@ def test_cli_found_in_install_dir_or_env_folder(monkeypatch, fake_cli):
 
 
 def test_paths_go_through_variables_not_script_text(fake_cli, tmp_path):
-    odd = tmp_path / 'a folder; with "quotes" and $dollar'
+    quote = "'" if sys.platform == "win32" else '"'  # Windows allows no double quotes in names
+    odd = tmp_path / f"a folder; with {quote}quotes{quote} and $dollar"
     odd.mkdir()
     src = odd / "in put.obj"
     src.write_text('{"name": "rock", "triangles": 100}')
@@ -95,12 +97,15 @@ def _windows_which(real):
 
 @pytest.mark.parametrize("empty_entry", [False, True])
 def test_cli_in_the_current_folder_is_not_taken(monkeypatch, tmp_path, empty_entry):
-    _program(tmp_path / "start")
+    here = _program(tmp_path / "start")
     installed = _program(tmp_path / "installed")
     monkeypatch.chdir(tmp_path / "start")
     monkeypatch.delenv(cli.CLI_ENV, raising=False)
     monkeypatch.setattr(cli, "_install_dirs", lambda: [])
-    monkeypatch.setattr(cli.shutil, "which", _windows_which(shutil.which))
+    monkeypatch.delenv("NoDefaultCurrentDirectoryInExePath", raising=False)
+    if sys.platform != "win32":  # on Windows the real one is tested
+        monkeypatch.setattr(cli.shutil, "which", _windows_which(shutil.which))
+    assert os.path.samefile(cli.shutil.which("sculptforge-cli"), here)  # the trap is real
     entries = ([""] if empty_entry else []) + [os.path.dirname(installed)]
     monkeypatch.setenv("PATH", os.pathsep.join(entries))
     assert os.path.normcase(cli.find_cli()) == os.path.normcase(installed)  # the real one is still found
@@ -251,7 +256,7 @@ def test_load_mesh_relative_to_input(fake_cli, comfy_dirs):
     (comfy_dirs / "input" / "3d").mkdir(parents=True)
     (comfy_dirs / "input" / "3d" / "rock.obj").write_text('{"name": "rock", "triangles": 100}')
     (mesh,) = nodes.SculptForgeLoadMesh().load("3d/rock.obj")
-    assert fake_cli()[-1]["vars"]["IN"] == str(comfy_dirs / "input" / "3d" / "rock.obj")
+    assert os.path.normpath(fake_cli()[-1]["vars"]["IN"]) == str(comfy_dirs / "input" / "3d" / "rock.obj")
     assert os.path.isfile(mesh.path)
     assert nodes.SculptForgeLoadMesh.IS_CHANGED("3d/rock.obj") > 0
     with pytest.raises(cli.SculptForgeError, match="not found"):
@@ -278,7 +283,7 @@ def test_open_in_app(fake_cli, monkeypatch):
 
 
 def test_launch_app_finds_app_next_to_cli(fake_cli, monkeypatch, tmp_path):
-    app = os.path.join(os.path.dirname(fake_cli.path), "sculptforge")
+    app = os.path.join(os.path.dirname(fake_cli.path), "sculptforge" + cli._EXE)
     with open(app, "w") as f:
         f.write("")
     monkeypatch.delenv(cli.APP_ENV, raising=False)

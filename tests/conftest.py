@@ -26,16 +26,28 @@ def comfy_dirs(tmp_path, monkeypatch):
     return tmp_path / "comfy"
 
 
+def _make_exe(exe, source):
+    """A real .exe that runs the Python source: the launcher pip puts in front of its scripts."""
+    from distlib.scripts import ScriptMaker
+    scripts = exe.parent.parent / "scripts"
+    scripts.mkdir()
+    (scripts / (exe.stem + ".py")).write_text("#!python\n" + source, encoding="utf-8")
+    ScriptMaker(str(scripts), str(exe.parent)).make(exe.stem + ".py")
+    assert exe.is_file()
+
+
 @pytest.fixture
 def fake_cli(tmp_path, monkeypatch):
     """Install tests/fake_cli.py as $SCULPTFORGE_CLI; returns a helper to read its call log."""
-    if sys.platform == "win32":
-        pytest.skip("the fake CLI is a shebang script")
-    exe = tmp_path / "bin" / "sculptforge-cli"
+    exe = tmp_path / "bin" / ("sculptforge-cli" + cli._EXE)
     exe.parent.mkdir()
     with open(os.path.join(os.path.dirname(__file__), "fake_cli.py"), encoding="utf-8") as f:
-        exe.write_text(f"#!{sys.executable}\n" + f.read())
-    exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+        source = f.read()
+    if sys.platform == "win32":
+        _make_exe(exe, source)
+    else:
+        exe.write_text(f"#!{sys.executable}\n" + source)
+        exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
     log = tmp_path / "calls.jsonl"
     monkeypatch.setenv(cli.CLI_ENV, str(exe))
     monkeypatch.setenv("FAKE_SF_LOG", str(log))
