@@ -50,6 +50,18 @@ def _install_dirs():
     ]
 
 
+def _on_path(name):
+    """Like shutil.which, but only in the folders PATH names.
+
+    On Windows shutil.which looks in the current folder first, so a program lying in ComfyUI's start folder would win.
+    """
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        found = shutil.which(os.path.join(folder, name)) if folder else None  # with a folder, which looks nowhere else
+        if found:
+            return found
+    return None
+
+
 def _find(name, env_var):
     override = os.environ.get(env_var, "").strip().strip('"')
     if override:
@@ -58,7 +70,7 @@ def _find(name, env_var):
         if os.path.isfile(override):
             return override
         raise SculptForgeError(f"{env_var} is set to '{override}', but no such file exists.")
-    found = shutil.which(name)
+    found = _on_path(name)
     if found:
         return found
     for folder in _install_dirs():

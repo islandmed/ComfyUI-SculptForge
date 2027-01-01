@@ -1,6 +1,7 @@
 # SculptForge - ComfyUI node tests against the fake CLI (no SculptForge install needed).
 # SPDX-License-Identifier: GPL-3.0-or-later
 import os
+import shutil
 import struct
 
 import numpy as np
@@ -73,6 +74,48 @@ def test_paths_go_through_variables_not_script_text(fake_cli, tmp_path):
     assert call["script"] == "open path=$IN; save_project path=$OUT"
     assert call["vars"] == {"IN": str(src), "OUT": str(out)}
     assert out.exists()
+
+
+def _program(folder):
+    folder.mkdir()
+    exe = folder / ("sculptforge-cli" + cli._EXE)
+    exe.write_text("")
+    exe.chmod(0o755)
+    return str(exe)
+
+
+def _windows_which(real):
+    """shutil.which as it behaves on Windows: a bare name is looked for in the current folder first."""
+    def which(cmd, *args, **kwargs):
+        if not os.path.dirname(cmd) and os.path.isfile(cmd + cli._EXE):
+            return os.path.join(os.curdir, cmd + cli._EXE)
+        return real(cmd, *args, **kwargs)
+    return which
+
+
+@pytest.mark.parametrize("empty_entry", [False, True])
+def test_cli_in_the_current_folder_is_not_taken(monkeypatch, tmp_path, empty_entry):
+    _program(tmp_path / "start")
+    installed = _program(tmp_path / "installed")
+    monkeypatch.chdir(tmp_path / "start")
+    monkeypatch.delenv(cli.CLI_ENV, raising=False)
+    monkeypatch.setattr(cli, "_install_dirs", lambda: [])
+    monkeypatch.setattr(cli.shutil, "which", _windows_which(shutil.which))
+    entries = ([""] if empty_entry else []) + [os.path.dirname(installed)]
+    monkeypatch.setenv("PATH", os.pathsep.join(entries))
+    assert os.path.normcase(cli.find_cli()) == os.path.normcase(installed)  # the real one is still found
+    monkeypatch.setenv("PATH", str(tmp_path / "nothing-here"))
+    with pytest.raises(cli.SculptForgeError):
+        cli.find_cli()
+
+
+def test_cli_in_the_current_folder_is_taken_when_path_names_it(monkeypatch, tmp_path):
+    exe = _program(tmp_path / "start")
+    monkeypatch.chdir(tmp_path / "start")
+    monkeypatch.delenv(cli.CLI_ENV, raising=False)
+    monkeypatch.setattr(cli, "_install_dirs", lambda: [])
+    monkeypatch.setenv("PATH", str(tmp_path / "start"))
+    assert os.path.normcase(cli.find_cli()) == os.path.normcase(exe)
 
 
 def test_cli_errors_carry_the_cli_message(fake_cli, monkeypatch):
