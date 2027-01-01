@@ -34,10 +34,22 @@ def work_dir():
     return path
 
 
+def refuse_network_path(path):
+    """Raise for \\\\server\\share, //server/share, \\\\?\\ and \\??\\ paths, without touching the file.
+
+    Windows signs in to the server named in such a path as soon as anything looks at the file, and the
+    path may come from somebody else's workflow. A mapped drive letter works for network folders.
+    """
+    if path.replace("/", "\\").startswith(("\\\\", "\\??\\")):
+        raise ValueError("Network paths (starting with two slashes or backslashes) are not opened. "
+                         "Copy the file to this computer, or use a mapped drive letter.")
+
+
 def resolve_input(path):
-    path = os.path.expanduser(path.strip().strip('"'))
+    path = os.path.expanduser(path.strip().strip('"').strip())
     if not path:
         raise ValueError("No file path given")
+    refuse_network_path(path)
     return path if os.path.isabs(path) else os.path.join(input_dir(), path)
 
 

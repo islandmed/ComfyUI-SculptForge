@@ -32,6 +32,10 @@ EXPORT_COMMANDS = {
 }
 
 
+# What Open in SculptForge hands to the app. The app installs a .sfbrush without asking, so no other types from a workflow.
+MODEL_EXTENSIONS = (".obj", ".fbx", ".glb", ".gltf", ".ply", ".stl", ".usd", ".usda", ".usdz", ".sfproj")
+
+
 class SFMesh:
     """A mesh on disk that sculptforge-cli can open (normally a .sfproj in ComfyUI's temp folder)."""
 
@@ -383,7 +387,12 @@ class SculptForgeOpenInApp:
     def open(self, enabled, mesh=None, file_path=None):
         if not enabled:
             return {}
-        target = file_path.splitlines()[0].strip() if file_path else None
+        target = file_path.strip().splitlines()[0].strip() if file_path and file_path.strip() else None
+        if target:
+            paths.refuse_network_path(target)
+            if not target.lower().endswith(MODEL_EXTENSIONS):
+                raise cli.SculptForgeError(
+                    f"Open in SculptForge only opens model files ({', '.join(MODEL_EXTENSIONS)}): {target}")
         if not target and mesh is not None:
             # Copy the working file so the app's Save doesn't write into ComfyUI's temp folder.
             target = os.path.join(paths.work_dir(), "SculptForge from ComfyUI.sfproj")

@@ -252,19 +252,45 @@ def test_launch_app_finds_app_next_to_cli(fake_cli, monkeypatch, tmp_path):
 def test_open_in_app_only_hands_over_existing_files(fake_cli, monkeypatch, text):
     monkeypatch.setattr(cli, "find_app", lambda: "sculptforge")
     monkeypatch.setattr(cli.subprocess, "Popen", lambda *a, **kw: pytest.fail("the app was started"))
-    with pytest.raises(cli.SculptForgeError, match="not found|needs a mesh"):
+    with pytest.raises(cli.SculptForgeError, match="not found|needs a mesh|only opens model files"):
+        nodes.SculptForgeOpenInApp().open(True, file_path=text)
+
+
+@pytest.mark.parametrize("name", ["a.sfbrush", "a.sfpack", "a.png", "a.exr", "a", "a.glb.sfbrush", "a.SFBRUSH", "a.sfbrush."])
+def test_open_in_app_only_opens_models(fake_cli, monkeypatch, tmp_path, name):
+    """The app installs a brush file without asking, so an existing one must not get there."""
+    (tmp_path / name).write_bytes(b"")
+    monkeypatch.setattr(cli, "find_app", lambda: "sculptforge")
+    monkeypatch.setattr(cli.subprocess, "Popen", lambda *a, **kw: pytest.fail("the app was started"))
+    with pytest.raises(cli.SculptForgeError, match="only opens model files"):
+        nodes.SculptForgeOpenInApp().open(True, file_path=str(tmp_path / name))
+
+
+@pytest.mark.parametrize("text", [r"\\server\share\a.glb", "//server/share/a.glb", r"\/server/a.glb", r"/\server\a.glb",
+                                  r"\\?\UNC\server\share\a.glb", r"\??\UNC\server\share\a.glb",
+                                  r'  "\\server\share\a.glb"', r'" \\server\share\a.glb"'])
+def test_network_paths_are_refused_untouched(fake_cli, monkeypatch, text):
+    """Looking at such a path is enough for Windows to contact the server: no file call may see it."""
+    for name in ("isfile", "getmtime", "exists"):
+        monkeypatch.setattr(os.path, name, lambda p: pytest.fail(f"the path was looked at: {p}"))
+    monkeypatch.setattr(cli, "launch_app", lambda path: pytest.fail("the app was started"))
+    monkeypatch.setattr(cli, "run", lambda *a: pytest.fail("the CLI was started"))
+    with pytest.raises(ValueError, match="Network paths"):
+        nodes.SculptForgeLoadMesh().load(text)
+    assert np.isnan(nodes.SculptForgeLoadMesh.IS_CHANGED(text))
+    with pytest.raises((ValueError, cli.SculptForgeError)):
         nodes.SculptForgeOpenInApp().open(True, file_path=text)
 
 
 def test_open_in_app_gives_a_full_path(fake_cli, monkeypatch, tmp_path):
     """A file named like an option still arrives as a path."""
-    (tmp_path / "--an-option").write_bytes(b"")
+    (tmp_path / "--an-option.glb").write_bytes(b"")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli, "find_app", lambda: "sculptforge")
     started = []
     monkeypatch.setattr(cli.subprocess, "Popen", lambda args, **kw: started.append(args))
-    nodes.SculptForgeOpenInApp().open(True, file_path="--an-option")
-    assert started == [["sculptforge", os.path.join(os.getcwd(), "--an-option")]]
+    nodes.SculptForgeOpenInApp().open(True, file_path="--an-option.glb")
+    assert started == [["sculptforge", os.path.join(os.getcwd(), "--an-option.glb")]]
 
 
 # ---------------------------------------------------------------- PLY reading/writing
