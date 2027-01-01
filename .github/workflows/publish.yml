@@ -14,7 +14,7 @@ jobs:
     if: github.repository == 'islandmed/ComfyUI-SculptForge'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: Comfy-Org/publish-node-action@d2366e7abb6ab16f3bb03e3520ae25c8cf749bc9 # main 2025-05-10; 1.0.1 fails with the current comfy-cli
         with:
           personal_access_token: ${{ secrets.REGISTRY_ACCESS_TOKEN }}
