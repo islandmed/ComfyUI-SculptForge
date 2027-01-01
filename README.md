@@ -57,6 +57,9 @@ python main.py
 **ComfyUI-Manager:** open *Custom Nodes Manager*, search for *SculptForge* and press *Install*. If it isn't in your
 list yet, choose *Install via Git URL* and paste `https://github.com/islandmed/ComfyUI-SculptForge`.
 
+If ComfyUI runs on a server or is open to your network, ComfyUI-Manager may refuse to install the pack while the Comfy
+Registry hasn't reviewed it yet. On your own computer, with ComfyUI's normal settings, it installs as usual.
+
 **Manually:** clone it into `ComfyUI/custom_nodes`:
 
 ```sh
